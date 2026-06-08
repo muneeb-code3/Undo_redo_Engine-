@@ -1,152 +1,83 @@
 #include <iostream>
+#include <stack>
+#include <memory>
 #include <string>
-#include "TaskList.h"
-#include "CommandHistory.h"
-#include "AddTaskCommand.h"
-#include "DeleteTaskCommand.h"
-#include "EditTaskCommand.h"
-#include "MarkCompleteCommand.h"
+#include <vector>
 
-int taskCounter = 1;
+using namespace std;
 
-void printMenu() {
-    std::cout << "\n=====================================" << std::endl;
-    std::cout << "       TASK MANAGER - MENU" << std::endl;
-    std::cout << "=====================================" << std::endl;
-    std::cout << "  1. Add Task" << std::endl;
-    std::cout << "  2. Delete Task" << std::endl;
-    std::cout << "  3. Edit Task Name" << std::endl;
-    std::cout << "  4. Mark Task Complete" << std::endl;
-    std::cout << "  5. Undo" << std::endl;
-    std::cout << "  6. Redo" << std::endl;
-    std::cout << "  7. Show All Tasks" << std::endl;
-    std::cout << "  8. Show History Info" << std::endl;
-    std::cout << "  0. Exit" << std::endl;
-    std::cout << "=====================================" << std::endl;
-    std::cout << "Enter choice: ";
-}
+class Command {
+public:
+    virtual ~Command() = default;
+    virtual void execute() = 0;
+    virtual void undo() = 0;
+};
 
-int main() {
-    TaskList taskList;
-    CommandHistory history;
-
-    std::cout << "\n=====================================" << std::endl;
-    std::cout << "   UNDO/REDO COMMAND HISTORY ENGINE" << std::endl;
-    std::cout << "=====================================" << std::endl;
-    std::cout << "   Built with C++11 | Command Pattern" << std::endl;
-
-    int choice;
-
-    while (true) {
-        printMenu();
-        std::cin >> choice;
-        std::cin.ignore();
-
-        // ADD TASK
-        if (choice == 1) {
-            std::string name;
-            std::cout << "\nEnter task name: ";
-            std::getline(std::cin, name);
-
-            std::string id = std::to_string(taskCounter++);
-            Task* task = new Task(id, name);
-            AddTaskCommand* cmd = new AddTaskCommand(&taskList, task);
-            history.execute(cmd);
-
-            std::cout << "Task added!" << std::endl;
-            taskList.display();
-        }
-
-        // DELETE TASK
-        else if (choice == 2) {
-            taskList.display();
-            std::string id;
-            std::cout << "Enter task ID to delete: ";
-            std::getline(std::cin, id);
-
-            if (taskList.getTask(id) == nullptr) {
-                std::cout << "Task not found!" << std::endl;
-            } else {
-                DeleteTaskCommand* cmd = new DeleteTaskCommand(&taskList, id);
-                history.execute(cmd);
-                std::cout << "Task deleted!" << std::endl;
-                taskList.display();
-            }
-        }
-
-        // EDIT TASK
-        else if (choice == 3) {
-            taskList.display();
-            std::string id;
-            std::cout << "Enter task ID to edit: ";
-            std::getline(std::cin, id);
-
-            Task* task = taskList.getTask(id);
-            if (task == nullptr) {
-                std::cout << "Task not found!" << std::endl;
-            } else {
-                std::string newName;
-                std::cout << "Current name: " << task->getName() << std::endl;
-                std::cout << "Enter new name: ";
-                std::getline(std::cin, newName);
-
-                EditTaskCommand* cmd = new EditTaskCommand(task, task->getName(), newName);
-                history.execute(cmd);
-                std::cout << "Task updated!" << std::endl;
-                taskList.display();
-            }
-        }
-
-        // MARK COMPLETE
-        else if (choice == 4) {
-            taskList.display();
-            std::string id;
-            std::cout << "Enter task ID to mark complete: ";
-            std::getline(std::cin, id);
-
-            Task* task = taskList.getTask(id);
-            if (task == nullptr) {
-                std::cout << "Task not found!" << std::endl;
-            } else {
-                MarkCompleteCommand* cmd = new MarkCompleteCommand(task);
-                history.execute(cmd);
-                std::cout << "Task marked!" << std::endl;
-                taskList.display();
-            }
-        }
-
-        // UNDO
-        else if (choice == 5) {
-            history.undo();
-            taskList.display();
-        }
-
-        // REDO
-        else if (choice == 6) {
-            history.redo();
-            taskList.display();
-        }
-
-        // SHOW ALL TASKS
-        else if (choice == 7) {
-            taskList.display();
-        }
-
-        // SHOW HISTORY
-        else if (choice == 8) {
-            history.printHistory();
-        }
-
-        // EXIT
-        else if (choice == 0) {
-            std::cout << "\nGoodbye!" << std::endl;
-            break;
-        }
-
-        else {
-            std::cout << "Invalid choice! Try again." << std::endl;
+class TaskManager {
+    vector<string> tasks;
+public:
+    void addTask(const string& task) { tasks.push_back(task); }
+    void removeTask(const string& task) {
+        for (auto it = tasks.begin(); it != tasks.end(); ++it) {
+            if (*it == task) { tasks.erase(it); break; }
         }
     }
+    void print() const {
+        cout << "Tasks: ";
+        for (const auto& t : tasks) cout << "[" << t << "] ";
+        cout << "\n";
+    }
+};
 
+class AddTaskCommand : public Command {
+    TaskManager& tm;
+    string task;
+public:
+    AddTaskCommand(TaskManager& m, string t) : tm(m), task(move(t)) {}
+    void execute() override { tm.addTask(task); }
+    void undo() override { tm.removeTask(task); }
+};
+
+class CommandHistory {
+    stack<unique_ptr<Command>> undoStack;
+    stack<unique_ptr<Command>> redoStack;
+public:
+    void execute(unique_ptr<Command> cmd) {
+        cmd->execute();
+        undoStack.push(move(cmd));
+        while (!redoStack.empty()) redoStack.pop();
+    }
+    void undo() {
+        if (undoStack.empty()) return;
+        auto cmd = move(undoStack.top());
+        undoStack.pop();
+        cmd->undo();
+        redoStack.push(move(cmd));
+    }
+    void redo() {
+        if (redoStack.empty()) return;
+        auto cmd = move(redoStack.top());
+        redoStack.pop();
+        cmd->execute();
+        undoStack.push(move(cmd));
+    }
+};
+
+int main() {
+    TaskManager tm;
+    CommandHistory history;
+    int choice;
+    string task;
+    while (true) {
+        tm.print();
+        cout << "1.Add 2.Undo 3.Redo 4.Exit: ";
+        if (!(cin >> choice)) break;
+        if (choice == 1) {
+            cout << "Task: "; cin >> task;
+            history.execute(make_unique<AddTaskCommand>(tm, task));
+        } else if (choice == 2) history.undo();
+        else if (choice == 3) history.redo();
+        else break;
+    }
     return 0;
 }
