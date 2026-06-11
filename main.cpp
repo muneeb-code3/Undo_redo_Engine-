@@ -74,6 +74,8 @@ public:
 
     virtual void undo() = 0;
 
+    virtual std::string getName() const = 0;
+
 };
 
 
@@ -131,6 +133,14 @@ public:
             }
 
         }
+
+    }
+
+
+
+    std::string getName() const override {
+
+        return "Create File: " + filename;
 
     }
 
@@ -211,6 +221,80 @@ public:
             }
 
         }
+
+    }
+
+
+
+    std::string getName() const override {
+
+        return "Delete File: " + filename;
+
+    }
+
+};
+
+
+
+// Concrete Command for handling Batch File Operations
+
+class BatchFileCommand : public Command {
+
+private:
+
+    std::vector<std::unique_ptr<Command>> commands;
+
+    std::string title;
+
+public:
+
+    BatchFileCommand(const std::string& t) : title(t) {}
+
+
+
+    void addCommand(std::unique_ptr<Command> cmd) {
+
+        commands.push_back(std::move(cmd));
+
+    }
+
+
+
+    void execute() override {
+
+        std::cout << "[BATCH START] Executing batch: " << title << "\n";
+
+        for (auto& cmd : commands) {
+
+            cmd->execute();
+
+        }
+
+        std::cout << "[BATCH END] Finished batch: " << title << "\n";
+
+    }
+
+
+
+    void undo() override {
+
+        std::cout << "[BATCH UNDO START] Reverting batch: " << title << "\n";
+
+        for (auto it = commands.rbegin(); it != commands.rend(); ++it) {
+
+            (*it)->undo();
+
+        }
+
+        std::cout << "[BATCH UNDO END] Reverted batch: " << title << "\n";
+
+    }
+
+
+
+    std::string getName() const override {
+
+        return "Batch Operation: " + title;
 
     }
 
@@ -298,6 +382,60 @@ public:
 
     }
 
+
+
+    void showTimeline() {
+
+        std::cout << "\n--- CHRONOLOGICAL HISTORY TIMELINE ---\n";
+
+        
+
+        std::stack<std::unique_ptr<Command>> tempUndo;
+
+        while (!undoStack.empty()) {
+
+            tempUndo.push(std::move(undoStack.top()));
+
+            undoStack.pop();
+
+        }
+
+        while (!tempUndo.empty()) {
+
+            std::cout << "[ACTIVE] " << tempUndo.top()->getName() << "\n";
+
+            undoStack.push(std::move(tempUndo.top()));
+
+            tempUndo.pop();
+
+        }
+
+
+
+        std::stack<std::unique_ptr<Command>> tempRedo;
+
+        while (!redoStack.empty()) {
+
+            std::cout << "[UNDONE/REDOABLE] " << redoStack.top()->getName() << "\n";
+
+            tempRedo.push(std::move(redoStack.top()));
+
+            redoStack.pop();
+
+        }
+
+        while (!tempRedo.empty()) {
+
+            redoStack.push(std::move(tempRedo.top()));
+
+            tempRedo.pop();
+
+        }
+
+        std::cout << "--------------------------------------\n";
+
+    }
+
 };
 
 
@@ -328,9 +466,9 @@ int main() {
 
         std::cout << "\nOptions:\n";
 
-        std::cout << "1. Create a File\n2. Delete a File\n3. Undo Last Action\n4. Redo Action\n5. Exit\n";
+        std::cout << "1. Create a File\n2. Delete a File\n3. Create Batch Operation\n4. Undo Last Action\n5. Redo Action\n6. Show History Timeline\n7. Exit\n";
 
-        std::cout << "Enter your choice (1-5): ";
+        std::cout << "Enter your choice (1-7): ";
 
         
 
@@ -380,17 +518,89 @@ int main() {
 
         else if (choice == '3') {
 
-            engine.undo();
+            std::string title;
+
+            std::cout << "Enter batch operation title: ";
+
+            std::getline(std::cin, title);
+
+            auto batchCmd = std::make_unique<BatchFileCommand>(title);
+
+            
+
+            while (true) {
+
+                std::string bChoiceStr;
+
+                std::cout << "  Add to batch (1: Create, 2: Delete, 0: Finish): ";
+
+                std::getline(std::cin, bChoiceStr);
+
+                if (bChoiceStr.empty()) continue;
+
+                if (bChoiceStr[0] == '0') break;
+
+                
+
+                if (bChoiceStr[0] == '1') {
+
+                    std::string name, content;
+
+                    std::cout << "  Enter filename: ";
+
+                    std::getline(std::cin, name);
+
+                    std::cout << "  Enter text content: ";
+
+                    std::getline(std::cin, content);
+
+                    batchCmd->addCommand(std::make_unique<CreateFileCommand>(myFileManager, name, content));
+
+                } 
+
+                else if (bChoiceStr[0] == '2') {
+
+                    std::string name;
+
+                    std::cout << "  Enter filename to delete: ";
+
+                    std::getline(std::cin, name);
+
+                    batchCmd->addCommand(std::make_unique<DeleteFileCommand>(myFileManager, name));
+
+                } 
+
+                else {
+
+                    std::cout << "  [Invalid] Choose 1, 2, or 0.\n";
+
+                }
+
+            }
+
+            engine.executeAction(std::move(batchCmd));
 
         } 
 
         else if (choice == '4') {
 
-            engine.redo();
+            engine.undo();
 
         } 
 
         else if (choice == '5') {
+
+            engine.redo();
+
+        } 
+
+        else if (choice == '6') {
+
+            engine.showTimeline();
+
+        } 
+
+        else if (choice == '7') {
 
             std::cout << "Exiting system.\n";
 
@@ -400,7 +610,7 @@ int main() {
 
         else {
 
-            std::cout << "[Invalid Option] Please enter a number between 1 and 5.\n";
+            std::cout << "[Invalid Option] Please enter a number between 1 and 7.\n";
 
         }
 
